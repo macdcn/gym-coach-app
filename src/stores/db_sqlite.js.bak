@@ -1,0 +1,222 @@
+import { defineStore } from 'pinia'
+import { Capacitor } from '@capacitor/core'
+import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite'
+
+export const useDbStore = defineStore('db', {
+  state: () => ({
+    db: null,
+    isReady: false
+  }),
+
+  actions: {
+    async initDatabase() {
+      if (this.isReady) return
+
+      try {
+        // 原生平台直接使用 SQLite
+        if (Capacitor.isNativePlatform()) {
+          const sqlite = new SQLiteConnection(CapacitorSQLite)
+          this.db = await sqlite.createConnection(
+            'gym_coach_db',
+            false,
+            'no-encryption',
+            1,
+            false
+          )
+          await this.db.open()
+        } else {
+          // Web 端使用 jeep-sqlite
+          const sqlite = new SQLiteConnection(CapacitorSQLite)
+          
+          // 确保 jeep-sqlite 组件已加载
+          const jeepEl = document.querySelector('jeep-sqlite')
+          if (!jeepEl) {
+            const jeepSqlite = document.createElement('jeep-sqlite')
+            document.body.appendChild(jeepSqlite)
+            await customElements.whenDefined('jeep-sqlite')
+          }
+          
+          // 初始化 Web Store
+          await sqlite.initWebStore()
+          
+          // 创建连接
+          this.db = await sqlite.createConnection(
+            'gym_coach_db',
+            false,
+            'no-encryption',
+            1,
+            false
+          )
+          
+          await this.db.open()
+        }
+        
+        await this.createTables()
+        await this.seedDictionaries()
+        
+        this.isReady = true
+        console.log('✅ 数据库初始化成功')
+      } catch (error) {
+        console.error('❌ 数据库初始化失败:', error)
+        throw error
+      }
+    },
+
+    async createTables() {
+      const schema = `
+        CREATE TABLE IF NOT EXISTS members (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          avatar TEXT,
+          name TEXT NOT NULL,
+          phone TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS member_terms (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          member_id INTEGER NOT NULL,
+          coach_type TEXT NOT NULL,
+          total_sessions INTEGER NOT NULL,
+          remaining_sessions INTEGER NOT NULL,
+          pay_date TEXT NOT NULL,
+          amount REAL NOT NULL,
+          venue_fee_mode TEXT NOT NULL,
+          notes TEXT,
+          is_active INTEGER DEFAULT 1,
+          venue_fee_settled INTEGER DEFAULT 0,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS trainings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          member_id INTEGER NOT NULL,
+          term_id INTEGER NOT NULL,
+          train_date TEXT NOT NULL,
+          duration INTEGER NOT NULL,
+          body_part_id INTEGER NOT NULL,
+          coach_comment TEXT,
+          settlement_flag INTEGER DEFAULT 0,
+          settlement_id INTEGER,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
+          FOREIGN KEY (term_id) REFERENCES member_terms(id) ON DELETE CASCADE,
+          FOREIGN KEY (body_part_id) REFERENCES dict_body_parts(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS training_photos (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          training_id INTEGER NOT NULL,
+          file_uri TEXT NOT NULL,
+          FOREIGN KEY (training_id) REFERENCES trainings(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS training_actions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          training_id INTEGER NOT NULL,
+          action_id INTEGER NOT NULL,
+          FOREIGN KEY (training_id) REFERENCES trainings(id) ON DELETE CASCADE,
+          FOREIGN KEY (action_id) REFERENCES dict_actions(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS dict_body_parts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE
+        );
+
+        CREATE TABLE IF NOT EXISTS dict_actions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          body_part_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          FOREIGN KEY (body_part_id) REFERENCES dict_body_parts(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS venue_settlements (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          mode TEXT NOT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          total_sessions INTEGER,
+          total_fee REAL,
+          records_count INTEGER,
+          remarks TEXT
+        );
+      `
+
+      await this.db.execute(schema)
+    },
+
+    async seedDictionaries() {
+      // 检查是否已经初始化
+      const check = await this.db.query('SELECT COUNT(*) as cnt FROM dict_body_parts')
+      if (check.values[0].cnt > 0) return
+
+      const bodyParts = [
+        { id: 1, name: '胸部' },
+        { id: 2, name: '背部' },
+        { id: 3, name: '肩部' },
+        { id: 4, name: '手臂' },
+        { id: 5, name: '臀腿' }
+      ]
+
+      const actions = [
+        // 胸部
+        { body_part_id: 1, name: '卧推' },
+        { body_part_id: 1, name: '上斜' },
+        { body_part_id: 1, name: '下斜' },
+        { body_part_id: 1, name: '双杠臂屈伸' },
+        { body_part_id: 1, name: '夹胸' },
+        // 背部
+        { body_part_id: 2, name: '引体向上' },
+        { body_part_id: 2, name: '农夫走' },
+        { body_part_id: 2, name: '半程硬拉' },
+        { body_part_id: 2, name: '高位下拉' },
+        { body_part_id: 2, name: '背部划船' },
+        { body_part_id: 2, name: '大圆肌' },
+        // 肩部
+        { body_part_id: 3, name: '坐姿推肩' },
+        { body_part_id: 3, name: '前平举' },
+        { body_part_id: 3, name: '哈克推肩' },
+        { body_part_id: 3, name: '绳索前平举' },
+        { body_part_id: 3, name: '哑铃飞鸟' },
+        { body_part_id: 3, name: '杠铃提拉' },
+        { body_part_id: 3, name: '绳索面拉' },
+        { body_part_id: 3, name: '反向飞鸟' },
+        // 手臂
+        { body_part_id: 4, name: '二头弯举' },
+        { body_part_id: 4, name: '锤式弯举' },
+        { body_part_id: 4, name: '牧师椅弯举' },
+        { body_part_id: 4, name: '三头窄推' },
+        { body_part_id: 4, name: '颈后臂屈伸' },
+        { body_part_id: 4, name: '绳索下压' },
+        { body_part_id: 4, name: '器械三头' },
+        // 臀腿
+        { body_part_id: 5, name: '哈克深蹲' },
+        { body_part_id: 5, name: '倒蹬' },
+        { body_part_id: 5, name: '坐姿挑腿' },
+        { body_part_id: 5, name: '箭步蹲' },
+        { body_part_id: 5, name: '高脚杯深蹲' },
+        { body_part_id: 5, name: '哈克仰卧深蹲' }
+      ]
+
+      for (const part of bodyParts) {
+        await this.db.run(
+          'INSERT INTO dict_body_parts (id, name) VALUES (?, ?)',
+          [part.id, part.name]
+        )
+      }
+
+      for (const action of actions) {
+        await this.db.run(
+          'INSERT INTO dict_actions (body_part_id, name) VALUES (?, ?)',
+          [action.body_part_id, action.name]
+        )
+      }
+    },
+
+    getDb() {
+      if (!this.isReady) {
+        throw new Error('数据库未初始化')
+      }
+      return this.db
+    }
+  }
+})

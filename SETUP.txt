@@ -1,0 +1,98 @@
+============================================
+健身教练会员管理系统 - 安装与运行指南
+============================================
+
+一、环境要求
+------------
+1. Node.js v20+ (已安装)
+2. npm 或 pnpm
+3. 可选：Android Studio (Android打包) / Xcode (iOS打包)
+
+二、安装依赖
+------------
+请在 PowerShell 中执行以下命令：
+
+1. 重启 PowerShell 或 IDE，确保 npm 可用
+   
+2. 进入项目目录：
+   cd e:\gym_coach_app
+
+3. 安装依赖：
+   npm install
+
+三、运行项目
+------------
+1. 开发模式（浏览器）：
+   npm run dev
+   
+   访问: http://localhost:5173
+
+2. 初始化 Capacitor (仅首次)：
+   npx cap init
+   
+   按提示输入：
+   - App name: GymCoachApp
+   - App ID: com.gymcoach.app
+
+3. 添加 Android 平台：
+   npx cap add android
+
+4. 添加 iOS 平台（Mac）：
+   npx cap add ios
+
+5. 同步代码到原生项目：
+   npm run build
+   npx cap sync
+
+6. 在 Android Studio 运行：
+   npx cap open android
+
+7. 在 Xcode 运行（Mac）：
+   npx cap open ios
+
+四、项目结构
+------------
+src/
+├── assets/          - 样式文件
+├── components/      - 组件（MemberCard.vue）
+├── pages/           - 页面（Members, Trainings, Finance, Share）
+├── router/          - 路由配置
+├── services/        - 业务逻辑（member, training, finance, share）
+├── stores/          - 数据库初始化与状态管理
+├── App.vue          - 根组件
+└── main.js          - 入口文件
+
+五、核心功能
+------------
+1. 会员管理：添加、退费、删除、续费、查看详情
+2. 训练管理：添加训练记录、场地费结算提示
+3. 财务分析：月度/季度/年度收入支出统计
+4. 数据分享：训练日分享HTML、课期总结HTML（微信可打开）
+
+六、数据库
+------------
+- 使用 SQLite 本地存储
+- Web 端使用 jeep-sqlite
+- 原生端使用 capacitor-community/sqlite
+- 数据表：members, member_terms, trainings, training_photos, 
+          training_actions, dict_body_parts, dict_actions, venue_settlements
+
+七、注意事项
+------------
+1. Web 端首次运行会自动初始化数据库与字典数据
+2. 照片功能在原生端使用 Camera API
+3. 分享功能在原生端使用 Share API
+4. 确保 Android/iOS 配置文件权限（相机、存储）
+
+八、故障排查
+------------
+Q: npm 命令无法识别？
+A: 重启 PowerShell 或 IDE，或手动添加 Node.js 到系统环境变量
+
+Q: 数据库初始化失败？
+A: 检查浏览器控制台，确保 jeep-sqlite 正确加载
+
+Q: 原生端运行失败？
+A: 确保已安装 Android Studio 或 Xcode，并配置 SDK
+
+============================================
